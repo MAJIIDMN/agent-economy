@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-07T17:46:42Z",
+ "generatedAt": "2026-12-07T18:08:26Z",
  "chainId": 84532,
  "explorer": "https://sepolia.basescan.org",
  "registries": {
@@ -8,7 +8,7 @@
   "validation": "0x19521306928A9C3c9213bfA3C5c2937a6176d4e5",
   "usdc": "0x036CbD53842c5426634e7929541eC2318f3dCF7e"
  },
- "syncedBlock": 68718446,
+ "syncedBlock": 68724984,
  "viewer": "0xb0e0b220e31eb701b358026be8559953d39151d8",
  "validators": [
   "0xb0e0b220e31eb701b358026be8559953d39151d8"
