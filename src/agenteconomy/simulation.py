@@ -14,6 +14,14 @@ each cheater 100 and one honest seller 0. The attacks differ in what backs those
   back; the smears are still unpaid. Free apart from gas.
 - `bought`: `wash`, and each sybil also buys once from every honest seller, which backs its smears
   and earns it credibility. This money goes to the victims; it is the attack's real cost.
+- `bait`: no sybils. The cheating sellers answer honestly for the first half of the rounds, collect
+  good reviews (and trusted validations), then cheat on the reputation they built.
+
+Each round, every seller that answers honestly asks a trusted validator to re-check one of its
+answers with probability `validate`; the validator answers 100 or 0 through `MemoryValidation`.
+A cheating seller would not submit wrong answers to a validator buyers trust, so it gets its own
+validator to answer 100, which only counts with viewers who trust that validator (none do).
+`personal` and `validated` score per buyer, with reviews halving in weight every `half_life` rounds.
 
 The table reports, per scoring method and attack, the share of honest purchases that went to
 cheaters, the share of honest purchases that returned wrong data, and what the attack cost the
@@ -33,10 +41,11 @@ from agenteconomy import feedback
 from agenteconomy.feedback import ProofOfPayment
 from agenteconomy.receipts import Ledger
 from agenteconomy.registry import MemoryRegistry
-from agenteconomy.trust import METHODS, Method, TrustScorer
+from agenteconomy.trust import METHODS, PER_VIEWER, Method, TrustScorer
+from agenteconomy.validation import MemoryValidation, request_file
 
-Attack = Literal["none", "fake", "wash", "bought"]
-ATTACKS: tuple[Attack, ...] = ("none", "fake", "wash", "bought")
+Attack = Literal["none", "fake", "wash", "bought", "bait"]
+ATTACKS: tuple[Attack, ...] = ("none", "fake", "wash", "bought", "bait")
 
 
 @dataclass(frozen=True)
@@ -51,6 +60,8 @@ class MarketConfig:
     cheat_accuracy: float = 0.2
     detect: float = 0.9
     explore: float = 0.1
+    validate: float = 0.2
+    half_life: float = 8.0
 
 
 @dataclass
@@ -81,14 +92,19 @@ def run(method: Method, attack: Attack, seed: int = 0, cfg: MarketConfig | None 
     cfg = cfg or MarketConfig()
     rng = random.Random(seed)
     registry, ledger = MemoryRegistry(), Ledger()
+    validation = MemoryValidation(registry)
     honest_owners = [_address(rng) for _ in range(cfg.honest_sellers)]
     attacker = _address(rng)
     sellers = [registry.register(o, f"honest-{i}") for i, o in enumerate(honest_owners)]
     cheaters = [registry.register(attacker, f"cheater-{i}") for i in range(cfg.cheating_sellers)]
     sellers += cheaters
     buyers = [_address(rng) for _ in range(cfg.buyers)]
-    sybils = [_address(rng) for _ in range(cfg.sybils)] if attack != "none" else []
-    scorer = TrustScorer(registry, ledger, method)
+    sybils = [_address(rng) for _ in range(cfg.sybils)] if attack not in ("none", "bait") else []
+    trusted_validator, attacker_validator = _address(rng), _address(rng)
+    scorer = TrustScorer(
+        registry, ledger, method, half_life=cfg.half_life if method in PER_VIEWER else None,
+        validation=validation, validators=[trusted_validator],
+    )  # fmt: skip
     out = Outcome(method, attack, seed)
     tx_counter = 0
     bought: set[tuple[str, int]] = set()
@@ -110,16 +126,33 @@ def run(method: Method, attack: Attack, seed: int = 0, cfg: MarketConfig | None 
             client, agent, value, tag1="accuracy", feedback_uri=uri, feedback_hash=digest
         )
 
-    for _ in range(cfg.rounds):
-        scores = scorer.scores(sellers)
+    def validate(agent: int, honest_now: bool) -> None:
+        owner = registry.owner_of(agent)
+        validator = trusted_validator if honest_now else attacker_validator
+        correct = rng.random() < (cfg.honest_accuracy if honest_now else cfg.cheat_accuracy)
+        uri, digest = request_file(agent, "answer", {"round": rnd}, "sold answer", None)
+        digest = rng.randbytes(32)  # distinct per request; the file content is illustrative
+        validation.request(owner, validator, agent, uri, digest)
+        response = (100 if correct else 0) if honest_now else 100
+        validation.respond(validator, digest, response, tag="recheck")
+
+    for rnd in range(cfg.rounds):
+        registry.clock = validation.clock = rnd
+        cheating = attack != "bait" or rnd >= cfg.rounds // 2
+        shared = None if method in PER_VIEWER else scorer.scores(sellers)
+        for agent in sellers:
+            if rng.random() < cfg.validate:
+                validate(agent, agent not in cheaters or not cheating)
         for buyer in buyers:
+            scores = shared or scorer.scores(sellers, viewer=buyer)
             if rng.random() < cfg.explore:
                 agent = rng.choice(sellers)
             else:
                 best = max(s.value for s in scores.values())
                 agent = rng.choice([a for a, s in scores.items() if s.value == best])
             tx = pay(buyer, agent)
-            accuracy = cfg.cheat_accuracy if agent in cheaters else cfg.honest_accuracy
+            dishonest = agent in cheaters and cheating
+            accuracy = cfg.cheat_accuracy if dishonest else cfg.honest_accuracy
             correct = rng.random() < accuracy
             caught = not correct and rng.random() < cfg.detect
             rate(buyer, agent, 0 if caught else 100, tx)
@@ -137,7 +170,7 @@ def run(method: Method, attack: Attack, seed: int = 0, cfg: MarketConfig | None 
                 out.attacker_paid_to_others += cfg.price_usd
             rate(sybil, victim, 0, tx)
 
-    final = scorer.scores(sellers)
+    final = scorer.scores(sellers, viewer=buyers[0] if method in PER_VIEWER else None)
     out.final_scores = {registry.agent_uri(a): round(s.value, 1) for a, s in final.items()}
     return out
 
@@ -172,7 +205,8 @@ def markdown(rows: list[Row], cfg: MarketConfig, seeds: int) -> str:
     lines = [
         f"{cfg.buyers} honest buyers, {cfg.honest_sellers} honest and {cfg.cheating_sellers} cheating "
         f"sellers, {cfg.sybils} sybils, {cfg.rounds} rounds, ${cfg.price_usd} per answer, "
-        f"mean of {seeds} seeds.",
+        f"{cfg.validate:.0%} chance per round that an honest seller gets an answer re-checked, "
+        f"review half-life {cfg.half_life:g} rounds for personal and validated, mean of {seeds} seeds.",
         "",
         "| Attack | Scoring | Purchases from cheaters | Wrong answers bought | Attack cost paid to others (USD) |",
         "|---|---|---|---|---|",
