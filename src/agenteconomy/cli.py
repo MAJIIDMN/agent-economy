@@ -1,10 +1,12 @@
-"""`agent-economy simulate | demo | score | balances`."""
+"""`agent-economy simulate | demo | index | score | export-web | balances`."""
 
 from __future__ import annotations
 
+import json
 import logging
 import sys
 from pathlib import Path
+from typing import Any
 
 import anyio
 import typer
@@ -84,23 +86,74 @@ def demo(
     _write(anyio.run(go).markdown(), out)
 
 
+def _indexed(rpc_url: str, agent_ids: list[int], db: Path) -> tuple[Any, Any, Any]:
+    """Sync the local index for these agents; return (registry, validation, indexer) over it."""
+    from agenteconomy.indexer import IndexedRegistry, IndexedValidation, Indexer
+    from agenteconomy.registry import ChainRegistry
+    from agenteconomy.validation import ChainValidation
+
+    chain_registry = ChainRegistry.connect(rpc_url)
+    indexer = Indexer(chain_registry, db, ChainValidation(chain_registry))
+    added = indexer.sync(agent_ids)
+    typer.echo(f"indexed {sum(added.values())} new events", err=True)
+    return IndexedRegistry(indexer), IndexedValidation(indexer), indexer
+
+
+@app.command()
+def index(
+    agent_id: list[int] = typer.Argument(..., help="ERC-8004 agent ids on Base Sepolia"),
+    db: Path = typer.Option(Path("runs/index.sqlite"), help="SQLite file for the index"),
+) -> None:
+    """Index feedback and validation events of these agents into a local SQLite file."""
+    _indexed(Settings().rpc_url, agent_id, db)
+
+
 @app.command()
 def score(
     agent_id: list[int] = typer.Argument(..., help="ERC-8004 agent ids on Base Sepolia"),
+    viewer: str | None = typer.Option(None, help="Score as this buyer (personal, validated)"),
+    validator: list[str] = typer.Option([], help="Validator addresses to trust (repeatable)"),
+    db: Path = typer.Option(Path("runs/index.sqlite"), help="SQLite file for the index"),
 ) -> None:
     """Trust scores of registered agents, recomputed from on-chain feedback and USDC transfers."""
     from agenteconomy.receipts import ChainLookup
-    from agenteconomy.registry import ChainRegistry
     from agenteconomy.trust import METHODS, TrustScorer
 
-    registry = ChainRegistry.connect(Settings().rpc_url)
-    lookup = ChainLookup(registry.w3)
-    scores = {m: TrustScorer(registry, lookup, m).scores(agent_id) for m in METHODS}
-    typer.echo("| Agent | " + " | ".join(METHODS) + " | Feedback |")
-    typer.echo("|---|" + "---|" * (len(METHODS) + 1))
+    registry, validation, indexer = _indexed(Settings().rpc_url, agent_id, db)
+    lookup = ChainLookup(indexer.registry.w3)
+    scores = {
+        m: TrustScorer(registry, lookup, m, validation=validation, validators=validator).scores(
+            agent_id, viewer=viewer
+        )
+        for m in METHODS
+    }
+    typer.echo("| Agent | " + " | ".join(METHODS) + " | Feedback | Validations |")
+    typer.echo("|---|" + "---|" * (len(METHODS) + 2))
     for aid in agent_id:
         values = " | ".join(f"{scores[m][aid].value:.1f}" for m in METHODS)
-        typer.echo(f"| {aid} | {values} | {len(registry.feedback(aid))} |")
+        typer.echo(
+            f"| {aid} | {values} | {len(registry.feedback(aid))} | "
+            f"{len(validation.validations(aid))} |"
+        )
+
+
+@app.command("export-web")
+def export_web(
+    agent_id: list[int] = typer.Argument(..., help="Agents to include in the snapshot"),
+    viewer: str | None = typer.Option(None, help="Buyer whose view the snapshot shows"),
+    validator: list[str] = typer.Option([], help="Validator addresses to trust (repeatable)"),
+    seeds: int = typer.Option(3, min=1),
+    db: Path = typer.Option(Path("runs/index.sqlite")),
+    out: Path = typer.Option(Path("web/public/data/snapshot.json"), "--out", "-o"),
+) -> None:
+    """Write the JSON snapshot the web interface reads: agents, verdicts, scores, simulation."""
+    from agenteconomy.export import snapshot
+
+    registry, validation, indexer = _indexed(Settings().rpc_url, agent_id, db)
+    data = snapshot(registry, validation, indexer, agent_id, viewer, validator, seeds)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(data, indent=1) + "\n")
+    typer.echo(f"written: {out}", err=True)
 
 
 @app.command()
