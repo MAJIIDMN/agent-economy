@@ -123,6 +123,24 @@ uv run agent-economy score 123 456     # trust scores of any agents, from on-cha
 
 The buyer's wallet only pays the seller's address, at most $0.01 in total. The x402 facilitator pays the gas for settlement. ERC-8004 transactions are paid by the sender.
 
+### Live run (2026-12-07)
+
+The whole loop has run once on Base Sepolia, with mcp-open-data served locally in paid mode:
+
+| Step | Transaction |
+|---|---|
+| Seller registers as ERC-8004 agent **#11147** (registration file as a `data:` URI) | [0xea60…c197](https://sepolia.basescan.org/tx/0xea608f22a4d2bc066ba6d6094e9d365c35302f8d3c0d7eefbb9456e0939fc197) |
+| Buyer pays $0.001 USDC for `wb_get_indicator_data` (EIP-3009, settled by the x402.org facilitator) | [0xe025…f5a4](https://sepolia.basescan.org/tx/0xe025a2aa7cb721d83caeb5a4e17b50419e6f77dd00f7350fadef2a124f82f5a4) |
+| Buyer posts feedback 100 with that payment as `proofOfPayment` | [0xa9fa…9e2e](https://sepolia.basescan.org/tx/0xa9fafe3a692075c6abd25617f5a7c77d64633ef1ba75cd1b417492cc1e049e2e) |
+
+Two earlier attempts paid and rated as well ([feedback 1](https://sepolia.basescan.org/tx/0xc4c9e817f6cd725d7f6290984ee3ec16ea277cf85fc7bcdbc1046208bc9463e8), [feedback 2](https://sepolia.basescan.org/tx/0xf6b974e37539e03adce8ffa468e97278f974afd6b4228052749152466cfe4d6d)). They then crashed while reading the feedback back, because `sepolia.base.org` refuses `eth_getLogs`; that is fixed. `uv run agent-economy score 11147` recomputes the scores from chain data alone. All three reviews verify against USDC `Transfer` logs:
+
+| Agent | naive | receipts | reviewers | Feedback |
+|---|---|---|---|---|
+| 11147 | 100.0 | 62.5 | 50.0 | 3 |
+
+`receipts` counts the three reviews as one rater's vote, shrunk toward the prior. `reviewers` stays at the prior because this buyer has paid no agent of another owner yet.
+
 | Contract (Base Sepolia, chain 84532) | Address |
 |---|---|
 | ERC-8004 Identity Registry | `0x8004A818BFB912233c491871b3d84c89A494BD9e` |
@@ -170,8 +188,8 @@ docs/             architecture notes
 
 - The simulation is small and stylised: buyers detect a wrong answer 90% of the time, all sellers charge the same price, gas is not counted, and nobody's ratings decay. Read the numbers as a comparison of scoring rules, not as a forecast.
 - `reviewers` credibility can be bought, as the `bought` row shows. Stronger defenses (decay, stake, buyers' own experience, transitive trust like EigenTrust) are not implemented.
-- `ChainRegistry.feedback` reads events from `from_block`; on public RPCs, a wide range can hit log limits. Pass a recent block, or use an indexer.
-- The live demo has been checked against the deployed contracts read-only (`pytest -m live`). The write path (registration, payment, feedback) has not run yet, because the testnet wallets are still unfunded.
+- `ChainRegistry.feedback` scans events for the last 200,000 blocks by default (about 4.6 days on Base Sepolia), in windows it halves when the RPC refuses. Older feedback needs `from_block` or an indexer. The default RPC is publicnode, because `sepolia.base.org` refuses `eth_getLogs`.
+- The live run below is a single seller and buyer, both owned by the author. It shows that the mechanics work on chain, not that the trust scores mean anything at that scale.
 - No ERC-8004 Validation Registry yet.
 
 ## License
