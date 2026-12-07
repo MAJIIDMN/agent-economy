@@ -4,6 +4,12 @@ import { isAddress, isTxHash } from "./verify";
 
 type Child = Node | string | number | null | undefined | false;
 
+// Attributes that load, navigate or style; setAttribute lowercases names, so compare lowercased.
+const REFUSED = new Set([
+  "href", "src", "srcset", "srcdoc", "style", "action", "formaction", "background", "poster",
+  "data", "codebase", "cite", "ping", "manifest", "xmlns",
+]);
+
 export function h<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   attrs: Record<string, string> = {},
@@ -11,8 +17,9 @@ export function h<K extends keyof HTMLElementTagNameMap>(
 ): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
-    if (k.startsWith("on") || k === "href" || k === "src" || k === "style") {
-      throw new Error(`refusing attribute ${k}; use link() for links`);
+    const name = k.toLowerCase();
+    if (name.startsWith("on") || REFUSED.has(name) || name.includes(":")) {
+      throw new Error(`refusing attribute ${k}; use explorerLink() for links`);
     }
     node.setAttribute(k, v);
   }

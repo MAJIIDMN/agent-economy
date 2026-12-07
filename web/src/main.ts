@@ -36,22 +36,26 @@ const ATTACK_NOTES: Record<string, string> = {
   bait: "Cheaters sell honestly for half the rounds, then cash in on the reputation.",
 };
 
+/** A note by snapshot key; own keys only, so "__proto__" or "constructor" find nothing. */
+const note = (notes: Record<string, string>, key: string) => (Object.hasOwn(notes, key) ? notes[key] : "");
+
 const app = document.querySelector<HTMLDivElement>("#app")!;
 
 function ladder(snap: Snapshot): HTMLElement {
   const { methods, simulation } = snap;
   const attacks = [...new Set(simulation.rows.map((r) => r.attack))];
   const cell = (attack: string, method: string) =>
-    simulation.rows.find((r) => r.attack === attack && r.method === method)!;
+    simulation.rows.find((r) => r.attack === attack && r.method === method);
   const table = h("table", { class: "ladder" },
     h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Attack"),
-      ...methods.map((m) => h("th", { scope: "col", title: METHOD_NOTES[m] ?? "" }, m)))),
+      ...methods.map((m) => h("th", { scope: "col", title: note(METHOD_NOTES, m) }, m)))),
     h("tbody", {}, ...attacks.map((a) => h("tr", {},
-      h("th", { scope: "row" }, h("span", { class: "attack" }, a), h("small", {}, ATTACK_NOTES[a] ?? "")),
+      h("th", { scope: "row" }, h("span", { class: "attack" }, a), h("small", {}, note(ATTACK_NOTES, a))),
       ...methods.map((m) => {
-        const share = cell(a, m).cheater_share;
+        const share = Number(cell(a, m)?.cheater_share);
+        if (!Number.isFinite(share)) return h("td", {}, "—");
         const td = h("td", { class: share > 0.5 ? "bad" : share > 0.15 ? "warn" : "good" }, pct(share));
-        td.style.setProperty("--heat", String(Math.min(1, share)));
+        td.style.setProperty("--heat", String(Math.max(0, Math.min(1, share))));
         return td;
       })))));
   return h("section", { id: "ladder" },
@@ -59,15 +63,16 @@ function ladder(snap: Snapshot): HTMLElement {
     h("p", { class: "lede" }, "Share of honest buyers' purchases that went to cheating sellers, by scoring rule (columns) and attack (rows). Each rule closes the hole the one before it left open."),
     h("div", { class: "scroll" }, table),
     h("p", { class: "fine" }, simulation.summary),
-    h("dl", { class: "methods" }, ...methods.flatMap((m) => [h("dt", {}, m), h("dd", {}, METHOD_NOTES[m] ?? "")])));
+    h("dl", { class: "methods" }, ...methods.flatMap((m) => [h("dt", {}, m), h("dd", {}, note(METHOD_NOTES, m))])));
 }
 
 function scoreBars(scores: Record<string, number>, methods: string[]): HTMLElement {
   return h("div", { class: "bars" }, ...methods.map((m) => {
+    const value = Object.hasOwn(scores, m) ? Number(scores[m]) : NaN;
     const fill = h("span", { class: "fill" });
-    fill.style.width = `${Math.max(0, Math.min(100, scores[m]))}%`;
+    fill.style.width = `${Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0}%`;
     return h("div", { class: "bar" }, h("span", { class: "label" }, m), h("span", { class: "track" }, fill),
-      h("span", { class: "value mono" }, scores[m].toFixed(1)));
+      h("span", { class: "value mono" }, Number.isFinite(value) ? value.toFixed(1) : "—"));
   }));
 }
 
