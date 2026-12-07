@@ -15,7 +15,7 @@ from typing import Any
 import httpx
 
 WORLD_BANK = "https://api.worldbank.org/v2"
-INDICATOR = re.compile(r"^[A-Za-z0-9._]{1,64}$")
+INDICATOR = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._]{0,63}$")
 ISO3 = re.compile(r"^[A-Z]{3}$")
 
 
@@ -25,6 +25,15 @@ class BadRequest(ValueError):
 
 def _key(row: dict[str, Any]) -> tuple[str, int]:
     return str(row["country_iso3"]), int(row["year"])
+
+
+def _close(got: Any, want: Any) -> bool:
+    if not isinstance(got, int | float) or isinstance(got, bool):
+        return False
+    try:
+        return math.isclose(float(got), float(want), rel_tol=1e-9)
+    except (OverflowError, TypeError, ValueError):
+        return False
 
 
 def parse_arguments(arguments: dict[str, Any]) -> tuple[str, list[str], int]:
@@ -80,18 +89,19 @@ def compare(sold: list[dict[str, Any]], expected: list[dict[str, Any]]) -> tuple
     if not expected:
         return 0, "the source returned no rows"
     truth = {_key(r): r.get("value") for r in expected}
-    matched = 0
+    matched, seen = 0, set()
     for row in sold:
         try:
             k = _key(row)
         except (KeyError, TypeError, ValueError):
             continue
         want, got = truth.get(k, "missing"), row.get("value")
-        if want == "missing":
+        if want == "missing" or k in seen:
             continue
+        seen.add(k)
         if want is None or got is None:
             matched += want is None and got is None
-        elif isinstance(got, int | float) and math.isclose(float(got), float(want), rel_tol=1e-9):
+        elif _close(got, want):
             matched += 1
     denominator = max(len(truth), len(sold))
     return round(100 * matched / denominator), f"{matched} of {denominator} rows match the source"
