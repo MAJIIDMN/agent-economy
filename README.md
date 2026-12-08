@@ -103,7 +103,6 @@ Requires Python 3.11+ and [uv](https://docs.astral.sh/uv/). No keys, funds or ne
 git clone https://github.com/MAJIIDMN/agent-economy && cd agent-economy
 make setup        # uv sync, copy .env.example to .env
 make test         # offline tests
-make web-test     # web unit tests and build (needs Node 22)
 make simulate     # the table above, also written to runs/simulation.md
 make demo         # offline end to end, runs/demo.md
 ```
@@ -164,10 +163,10 @@ Three earlier runs paid and rated as well ([1](https://sepolia.basescan.org/tx/0
 
 ## Web interface
 
-`web/` is a static Vite + TypeScript page, deployed on Vercel at [agent-economy-pied.vercel.app](https://agent-economy-pied.vercel.app).
+The page lives in its own repository, [web3-web-agent](https://github.com/MAJIIDMN/web3-web-agent), because it serves the whole stack (seller, buyer and this trust layer). It is deployed on Vercel at [agent-economy-pied.vercel.app](https://agent-economy-pied.vercel.app).
 
 - **Attack ladder:** the simulation table as a heat map.
-- **Live agent:** the indexed snapshot of agent 11147 (`make web-data` regenerates `web/public/data/snapshot.json`): scores, every review with its verdict and payment, and the validation.
+- **Live agent:** the indexed snapshot of agent 11147 (`make web-data WEB_DIR=<web3-web-agent checkout>` writes its `public/data/snapshot.json`): scores, every review with its verdict and payment, and the validation.
 - **Check any agent:** reads the official registries from your browser through the public RPC, decodes each feedback file, checks its hash, looks up the cited USDC transfer and computes `naive` and `receipts`. Nothing runs on a server. Scans are capped at 100,000 blocks per lookup.
 
 `personal` and `validated` depend on who is asking, and `reviewers` on every agent a rater paid, so the page shows them from the CLI snapshot rather than computing them live.
@@ -211,7 +210,6 @@ src/agenteconomy/
   cli.py          agent-economy simulate | demo | index | score | export-web | balances
 contracts/        official ValidationRegistry source, bootstrap proxy, compiled build
 scripts/          deploy_validation.py
-web/              the web interface (Vite, TypeScript, viem)
 tests/            offline tests; test_live.py reads Base Sepolia (-m live)
 docs/             architecture notes
 ```

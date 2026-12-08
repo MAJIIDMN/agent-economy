@@ -144,7 +144,12 @@ def export_web(
     validator: list[str] = typer.Option([], help="Validator addresses to trust (repeatable)"),
     seeds: int = typer.Option(3, min=1),
     db: Path = typer.Option(Path("runs/index.sqlite")),
-    out: Path = typer.Option(Path("web/public/data/snapshot.json"), "--out", "-o"),
+    out: Path = typer.Option(
+        Path("runs/snapshot.json"),
+        "--out",
+        "-o",
+        help="Use web3-web-agent/public/data/snapshot.json",
+    ),
 ) -> None:
     """Write the JSON snapshot the web interface reads: agents, verdicts, scores, simulation."""
     from agenteconomy.export import snapshot

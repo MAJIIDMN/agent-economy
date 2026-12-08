@@ -34,7 +34,7 @@ The ERC-8004 team has not deployed the Validation Registry on public networks. `
 
 ## Indexing and the web snapshot
 
-`Indexer.sync(agent_ids)` scans `NewFeedback`, `FeedbackRevoked`, `ValidationRequest` and `ValidationResponse` for each agent from its last synced block to `head − confirmations`, in windows that halve when the RPC refuses, and stores rows in SQLite. `IndexedRegistry` and `IndexedValidation` serve reads from it. `export-web` turns the index into `web/public/data/snapshot.json`; chain strings are truncated there and rendered as text only by the page.
+`Indexer.sync(agent_ids)` scans `NewFeedback`, `FeedbackRevoked`, `ValidationRequest` and `ValidationResponse` for each agent from its last synced block to `head − confirmations`, in windows that halve when the RPC refuses, and stores rows in SQLite. `IndexedRegistry` and `IndexedValidation` serve reads from it. `export-web` turns the index into the `public/data/snapshot.json` of [web3-web-agent](https://github.com/MAJIIDMN/web3-web-agent); chain strings are truncated there and rendered as text only by the page.
 
 ## Registries
 
