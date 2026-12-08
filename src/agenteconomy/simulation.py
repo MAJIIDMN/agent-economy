@@ -35,14 +35,13 @@ from dataclasses import dataclass, field
 from statistics import mean
 from typing import Literal
 
+from agenttrust import feedback
+from agenttrust.feedback import ProofOfPayment
+from agenttrust.receipts import Ledger
+from agenttrust.registry import MemoryRegistry
+from agenttrust.trust import METHODS, PER_VIEWER, Method, TrustScorer
+from agenttrust.validation import MemoryValidation, request_file
 from eth_account import Account
-
-from agenteconomy import feedback
-from agenteconomy.feedback import ProofOfPayment
-from agenteconomy.receipts import Ledger
-from agenteconomy.registry import MemoryRegistry
-from agenteconomy.trust import METHODS, PER_VIEWER, Method, TrustScorer
-from agenteconomy.validation import MemoryValidation, request_file
 
 Attack = Literal["none", "fake", "wash", "bought", "bait"]
 ATTACKS: tuple[Attack, ...] = ("none", "fake", "wash", "bought", "bait")

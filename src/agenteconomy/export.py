@@ -10,10 +10,12 @@ import dataclasses
 from datetime import UTC, datetime
 from typing import Any
 
-from agenteconomy import chain, simulation
-from agenteconomy.receipts import ChainLookup, verify
-from agenteconomy.trust import METHODS, TrustScorer
-from agenteconomy.validation import decode_file
+from agenttrust import chain
+from agenttrust.receipts import ChainLookup, verify
+from agenttrust.trust import METHODS, TrustScorer
+from agenttrust.validation import decode_file
+
+from agenteconomy import simulation
 
 MAX_TEXT = 200
 

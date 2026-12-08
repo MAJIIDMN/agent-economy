@@ -10,10 +10,11 @@ from typing import Any
 
 import anyio
 import typer
+from agenttrust import chain
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from agenteconomy import chain
+from agenteconomy import INDEX_FROM_BLOCK
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help=__doc__)
 
@@ -88,12 +89,14 @@ def demo(
 
 def _indexed(rpc_url: str, agent_ids: list[int], db: Path) -> tuple[Any, Any, Any]:
     """Sync the local index for these agents; return (registry, validation, indexer) over it."""
-    from agenteconomy.indexer import IndexedRegistry, IndexedValidation, Indexer
-    from agenteconomy.registry import ChainRegistry
-    from agenteconomy.validation import ChainValidation
+    from agenttrust.indexer import IndexedRegistry, IndexedValidation, Indexer
+    from agenttrust.registry import ChainRegistry
+    from agenttrust.validation import ChainValidation
 
     chain_registry = ChainRegistry.connect(rpc_url)
-    indexer = Indexer(chain_registry, db, ChainValidation(chain_registry))
+    indexer = Indexer(
+        chain_registry, db, ChainValidation(chain_registry), start_block=INDEX_FROM_BLOCK
+    )
     added = indexer.sync(agent_ids)
     typer.echo(f"indexed {sum(added.values())} new events", err=True)
     return IndexedRegistry(indexer), IndexedValidation(indexer), indexer
@@ -116,8 +119,8 @@ def score(
     db: Path = typer.Option(Path("runs/index.sqlite"), help="SQLite file for the index"),
 ) -> None:
     """Trust scores of registered agents, recomputed from on-chain feedback and USDC transfers."""
-    from agenteconomy.receipts import ChainLookup
-    from agenteconomy.trust import METHODS, TrustScorer
+    from agenttrust.receipts import ChainLookup
+    from agenttrust.trust import METHODS, TrustScorer
 
     registry, validation, indexer = _indexed(Settings().rpc_url, agent_id, db)
     lookup = ChainLookup(indexer.registry.w3)

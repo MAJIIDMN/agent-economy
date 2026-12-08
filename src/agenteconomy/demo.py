@@ -21,6 +21,18 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Annotated, Any
 
+from agenttrust import chain, feedback
+from agenttrust.feedback import ProofOfPayment
+from agenttrust.receipts import ChainLookup, Ledger, PaymentLookup, verify
+from agenttrust.registry import ChainRegistry, MemoryRegistry, Registry
+from agenttrust.trust import METHODS, TrustScorer
+from agenttrust.validation import (
+    ChainValidation,
+    MemoryValidation,
+    ValidationRegistry,
+    request_file,
+    response_file,
+)
 from eth_account import Account
 from eth_utils import keccak
 from mcp import Client
@@ -31,18 +43,7 @@ from mcpkit.payments.server import install_paywall
 from mcpkit.payments.wallet import SpendPolicy, Wallet
 from pydantic import Field
 
-from agenteconomy import chain, feedback
-from agenteconomy.feedback import ProofOfPayment
-from agenteconomy.receipts import ChainLookup, Ledger, PaymentLookup, verify
-from agenteconomy.registry import ChainRegistry, MemoryRegistry, Registry
-from agenteconomy.trust import METHODS, TrustScorer
-from agenteconomy.validation import (
-    ChainValidation,
-    MemoryValidation,
-    ValidationRegistry,
-    request_file,
-    response_file,
-)
+from agenteconomy import INDEX_FROM_BLOCK
 from agenteconomy.validator import compare, recheck
 
 PRICE = "$0.001"
@@ -294,7 +295,7 @@ async def run_live(
         }
     )
 
-    buyer_registry = ChainRegistry.connect(rpc_url, buyer_key, from_block=chain.INDEX_FROM_BLOCK)
+    buyer_registry = ChainRegistry.connect(rpc_url, buyer_key, from_block=INDEX_FROM_BLOCK)
     _rate(
         buyer_registry,
         buyer.address,

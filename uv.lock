@@ -4,20 +4,22 @@ requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.15' and platform_python_implementation != 'PyPy' and sys_platform == 'emscripten'",
     "python_full_version >= '3.15' and platform_python_implementation == 'PyPy' and sys_platform == 'emscripten'",
-    "python_full_version == '3.14.*' and sys_platform == 'emscripten'",
-    "python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform == 'emscripten'",
     "python_full_version >= '3.15' and platform_python_implementation != 'PyPy' and sys_platform != 'emscripten'",
     "python_full_version >= '3.15' and platform_python_implementation == 'PyPy' and sys_platform != 'emscripten'",
+    "python_full_version == '3.14.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.14.*' and sys_platform != 'emscripten'",
+    "python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform == 'emscripten'",
     "python_full_version < '3.12' or (python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform != 'emscripten')",
 ]
 
 [[package]]
 name = "agent-economy"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "." }
 dependencies = [
-    { name = "mcp-open-data", extra = ["payments"] },
+    { name = "agent-trust-kit" },
+    { name = "httpx" },
+    { name = "mcpkit", extra = ["payments"] },
     { name = "pydantic" },
     { name = "pydantic-settings" },
     { name = "typer" },
@@ -34,7 +36,9 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "mcp-open-data", extras = ["payments"], git = "https://github.com/MAJIIDMN/mcp-open-data?rev=v0.2.0" },
+    { name = "agent-trust-kit", git = "https://github.com/MAJIIDMN/agent-trust-kit?tag=v0.1.0" },
+    { name = "httpx", specifier = ">=0.27" },
+    { name = "mcpkit", extras = ["payments"], git = "https://github.com/MAJIIDMN/mcpkit?tag=v0.3.0" },
     { name = "pydantic", specifier = ">=2.12" },
     { name = "pydantic-settings", specifier = ">=2.16" },
     { name = "typer", specifier = ">=0.15" },
@@ -47,6 +51,15 @@ dev = [
     { name = "pre-commit", specifier = ">=4" },
     { name = "pytest", specifier = ">=8" },
     { name = "ruff", specifier = ">=0.15" },
+]
+
+[[package]]
+name = "agent-trust-kit"
+version = "0.1.0"
+source = { git = "https://github.com/MAJIIDMN/agent-trust-kit?tag=v0.1.0#a4f55fec5a9ff868373b6742dfa62e17520e1106" }
+dependencies = [
+    { name = "pydantic" },
+    { name = "web3" },
 ]
 
 [[package]]
@@ -1440,9 +1453,22 @@ wheels = [
 ]
 
 [[package]]
-name = "mcp-open-data"
-version = "0.2.0"
-source = { git = "https://github.com/MAJIIDMN/mcp-open-data?rev=v0.2.0#4224cc7954139cb4e650df22b85655e4b130ae39" }
+name = "mcp-types"
+version = "2.3.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pydantic" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/9e/2d/7c251e34207f6c51000312fc8839111ac45cfe02023f90b44e7f1051dd8e/mcp_types-2.3.0.tar.gz", hash = "sha256:d1e46549edb35ee19a94940fcee6d1addd7e589ab7ea92dda83f5d84781fc362", size = 65898, upload-time = "2026-10-02T22:06:57.863Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ce/48/32583066b155bb5d4507e7887dc88ee23118cc4de8e2a12870c49719e2a8/mcp_types-2.3.0-py3-none-any.whl", hash = "sha256:968efdbdaedfab06adae40d378a34395f1090c5921d4be3c9cde283aaf76d91d", size = 69108, upload-time = "2026-10-02T22:06:54.099Z" },
+]
+
+[[package]]
+name = "mcpkit"
+version = "0.3.0"
+source = { git = "https://github.com/MAJIIDMN/mcpkit?tag=v0.3.0#c1738087e94dee909058f4ab34c5ce925640f07c" }
 dependencies = [
     { name = "aiolimiter" },
     { name = "hishel", extra = ["async", "httpx2"] },
@@ -1459,19 +1485,6 @@ dependencies = [
 [package.optional-dependencies]
 payments = [
     { name = "x402", extra = ["evm", "httpx"] },
-]
-
-[[package]]
-name = "mcp-types"
-version = "2.3.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "pydantic" },
-    { name = "typing-extensions" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/9e/2d/7c251e34207f6c51000312fc8839111ac45cfe02023f90b44e7f1051dd8e/mcp_types-2.3.0.tar.gz", hash = "sha256:d1e46549edb35ee19a94940fcee6d1addd7e589ab7ea92dda83f5d84781fc362", size = 65898, upload-time = "2026-10-02T22:06:57.863Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/ce/48/32583066b155bb5d4507e7887dc88ee23118cc4de8e2a12870c49719e2a8/mcp_types-2.3.0-py3-none-any.whl", hash = "sha256:968efdbdaedfab06adae40d378a34395f1090c5921d4be3c9cde283aaf76d91d", size = 69108, upload-time = "2026-10-02T22:06:54.099Z" },
 ]
 
 [[package]]

@@ -1,15 +1,11 @@
 import httpx
 import pytest
-
-from agenteconomy.registry import MemoryRegistry, RegistryError
-from agenteconomy.validation import (
-    MAX_FILE_BYTES,
+from agenttrust.registry import MemoryRegistry, RegistryError
+from agenttrust.validation import (
     MemoryValidation,
-    decode_file,
-    encode_file,
     request_file,
-    response_file,
 )
+
 from agenteconomy.validator import BadRequest, compare, parse_arguments, recheck
 
 OWNER, VALIDATOR, OTHER = "0x" + "a1" * 20, "0x" + "f1" * 20, "0x" + "0b" * 20
@@ -44,26 +40,6 @@ def test_contract_rules():
     assert v.summary(agent) == (1, 90)
     assert v.summary(agent, [OTHER]) == (0, 0)
     assert v.summary(agent, tag="other") == (0, 0)
-
-
-def test_summary_is_integer_mean():
-    _, v, agent = setup()
-    for i, resp in enumerate((100, 0, 1)):
-        h = bytes([i + 1]) * 32
-        v.request(OWNER, VALIDATOR, agent, "", h)
-        v.respond(VALIDATOR, h, resp)
-    assert v.summary(agent) == (3, 33)
-
-
-def test_files_round_trip_and_reject_tampering():
-    uri, h = response_file(b"\x01" * 32, 100, [{"v": 1}], "ok")
-    assert decode_file(uri, h)["note"] == "ok"
-    assert decode_file(uri, b"\x02" * 32) is None
-    assert decode_file("https://example.com/x.json") is None
-    big, _ = encode_file({"pad": "x" * (MAX_FILE_BYTES + 1)})
-    assert decode_file(big) is None
-    not_object, _ = encode_file({"a": 1})
-    assert decode_file(not_object.replace("eyJ", "WzE", 1)) is None
 
 
 @pytest.mark.parametrize(
