@@ -1,8 +1,10 @@
 # Architecture
 
+The registries, receipt checks, scoring, validation clients and indexer described here live in [agent-trust-kit](https://github.com/MAJIIDMN/agent-trust-kit) (`agenttrust`); this repo adds the simulation, the World Bank validator, the demos and the export.
+
 ## Flow of one purchase
 
-1. The buyer's `Wallet` (from mcp-open-data's `mcpkit.payments.wallet`) calls a priced MCP tool without payment. The seller's paywall answers with an `isError` result carrying x402 `PaymentRequired` (scheme `exact`, network `eip155:84532`, USDC, `payTo` = the seller's `agentWallet`).
+1. The buyer's `Wallet` (from [mcpkit](https://github.com/MAJIIDMN/mcpkit)'s `mcpkit.payments.wallet`) calls a priced MCP tool without payment. The seller's paywall answers with an `isError` result carrying x402 `PaymentRequired` (scheme `exact`, network `eip155:84532`, USDC, `payTo` = the seller's `agentWallet`).
 2. The wallet checks the offer against its `SpendPolicy`: network, asset, allow-listed payee, per-call cap, total cap and daily cap. It reserves the amount and signs an EIP-3009 `TransferWithAuthorization`, then retries with the payload in `_meta["x402/payment"]`.
 3. The paywall verifies the payment, runs the tool and settles through the facilitator. The settlement transaction comes back in `_meta["x402/payment-response"]`. A failing tool is never settled.
 4. The buyer rates the seller with `giveFeedback`. `feedbackURI` is a `data:` URI of a feedback file whose `proofOfPayment.txHash` is that settlement, and `feedbackHash` is the keccak-256 of the file bytes.
@@ -30,7 +32,7 @@ The scorer keeps one shared state per set of feedback (verified reviews, each ra
 
 `validated` counts only responses from validators the viewer lists. The official contract lets a validator answer again (latest wins) and lets the owner pick the validator, so a seller can always get approval from a validator it controls; that approval is worthless to viewers who do not trust that validator.
 
-The ERC-8004 team has not deployed the Validation Registry on public networks. `scripts/deploy_validation.py` deploys the unchanged official contract behind an ERC1967 proxy: a bootstrap UUPS implementation sets the deployer as owner, then `upgradeToAndCall` installs `ValidationRegistryUpgradeable` and runs its `initialize(identityRegistry)`.
+The ERC-8004 team has not deployed the Validation Registry on public networks. agent-trust-kit's `scripts/deploy_validation.py` deploys the unchanged official contract behind an ERC1967 proxy: a bootstrap UUPS implementation sets the deployer as owner, then `upgradeToAndCall` installs `ValidationRegistryUpgradeable` and runs its `initialize(identityRegistry)`.
 
 ## Indexing and the web snapshot
 

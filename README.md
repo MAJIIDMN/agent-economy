@@ -4,13 +4,16 @@
 
 AI agents that sell data per call over [x402](https://docs.x402.org), buy it under spending caps, and rate each other on [ERC-8004](https://eips.ethereum.org/EIPS/eip-8004). Only feedback backed by a real payment counts. A market simulation measures how far that gets you against sybil attacks, and where it stops working.
 
-It is the trust layer of a three-repo stack:
+It is the experiment in a stack of separate projects built on reusable kits:
 
 | Repo | Role |
 |---|---|
-| [mcp-open-data](https://github.com/MAJIIDMN/mcp-open-data) | **Seller.** MCP server whose data tools cost $0.001 of USDC per call over x402. It also ships the capped buyer wallet used here. |
+| [mcp-open-data](https://github.com/MAJIIDMN/mcp-open-data) | **Seller.** MCP server whose data tools cost $0.001 of USDC per call over x402. |
 | [multi-agent-research-team](https://github.com/MAJIIDMN/multi-agent-research-team) | **Buyer.** Research agents that buy World Bank series inside a per-report budget and cite them. |
-| agent-economy (this repo) | **Trust.** ERC-8004 identities, receipt-gated feedback, validations, five trust scores, an indexer, a simulation, the end-to-end demo and a web interface. |
+| agent-economy (this repo) | **Experiment.** The market simulation, the World Bank re-check validator, the offline and live demos, the web snapshot. |
+| [web3-web-agent](https://github.com/MAJIIDMN/web3-web-agent) | **Web.** The page that shows the results and verifies reviews in the browser. |
+| [agent-trust-kit](https://github.com/MAJIIDMN/agent-trust-kit) | Reusable kit used here: ERC-8004 registries, receipt-gated feedback, the five trust scores, validations, the indexer, the Validation Registry contracts. |
+| [mcpkit](https://github.com/MAJIIDMN/mcpkit) | Reusable kit used here: the x402 paywall, the capped buyer wallet and the offline facilitator. |
 
 **Web interface:** [agent-economy-pied.vercel.app](https://agent-economy-pied.vercel.app). It shows the attack ladder, every review of the live agent with its verdict, and checks any agent on chain from your browser.
 
@@ -86,14 +89,14 @@ flowchart LR
 
 - **Identity.** A seller registers with `register(agentURI)`. The URI is a base64 `data:` registration file (`registration-v1`) listing its MCP endpoint, its wallet and `x402Support: true`, so nothing has to be hosted. `agentWallet` starts as the owner's address, which is also the x402 `payTo`.
 - **Feedback with proof of payment.** After a purchase, the buyer builds a feedback file following the spec's off-chain structure. Its `proofOfPayment` holds `fromAddress`, `toAddress`, `chainId` and `txHash`. The buyer sends the file as a `data:` URI in `feedbackURI`, with its keccak-256 as `feedbackHash`. The contract refuses feedback from the agent's owner.
-- **Verification** (`receipts.py`) checks five things:
+- **Verification** (`agenttrust.receipts`) checks five things:
   - the file decodes and matches the hash;
   - it names the same agent and client as the on-chain entry;
   - the cited transaction moved USDC from that client to the agent's wallet (read from the `Transfer` log on chain, or from the facilitator's settlements offline);
   - no other review already used that payment.
-- **Validation** (`validation.py`, `validator.py`). The seller files `validationRequest` naming a validator and a request file: the tool call, the rows it sold and the payment. The validator refetches the series from api.worldbank.org and responds with the share of rows that match (0–100) and a response file. The ERC-8004 team has not deployed this registry yet, so this project deploys the official `ValidationRegistryUpgradeable` behind a UUPS proxy ([contracts/](contracts/README.md)).
-- **Indexing** (`indexer.py`). Feedback URIs, revocations and validation files exist only in events. The indexer keeps them in SQLite and resumes each agent from the last block it synced, so scores do not rescan the chain.
-- **Scoring** (`trust.py`) reads only what the registry and the chain expose, so anyone can recompute it. See [Trust scores](#trust-scores).
+- **Validation** (`agenttrust.validation`, and `validator.py` here). The seller files `validationRequest` naming a validator and a request file: the tool call, the rows it sold and the payment. The validator refetches the series from api.worldbank.org and responds with the share of rows that match (0–100) and a response file. The ERC-8004 team has not deployed this registry yet, so this project deployed the official `ValidationRegistryUpgradeable` behind a UUPS proxy with agent-trust-kit's [deploy script](https://github.com/MAJIIDMN/agent-trust-kit/tree/main/contracts).
+- **Indexing** (`agenttrust.indexer`). Feedback URIs, revocations and validation files exist only in events. The indexer keeps them in SQLite and resumes each agent from the last block it synced, so scores do not rescan the chain.
+- **Scoring** (`agenttrust.trust`) reads only what the registry and the chain expose, so anyone can recompute it. See [Trust scores](#trust-scores).
 
 ## Quickstart
 
@@ -127,7 +130,6 @@ uv run agent-economy demo --live --agent-id 123   # reuse an existing registrati
 uv run agent-economy score 123 456     # trust scores of any agents, from on-chain data
 uv run agent-economy score 123 --viewer 0xBUYER --validator 0xVALIDATOR   # as one buyer sees them
 uv run agent-economy index 123         # sync events into runs/index.sqlite
-python scripts/deploy_validation.py    # deploy your own Validation Registry (already done, see below)
 ```
 
 The buyer's wallet only pays the seller's address, at most $0.01 in total. The x402 facilitator pays the gas for settlement. ERC-8004 transactions are paid by the sender.
@@ -159,7 +161,7 @@ Three earlier runs paid and rated as well ([1](https://sepolia.basescan.org/tx/0
 | ERC-8004 Validation Registry (official contract, deployed by this project, [proxy](https://sepolia.basescan.org/address/0x19521306928A9C3c9213bfA3C5c2937a6176d4e5)) | `0x19521306928A9C3c9213bfA3C5c2937a6176d4e5` |
 | USDC (Circle, test) | `0x036CbD53842c5426634e7929541eC2318f3dCF7e` |
 
-`uv run pytest -m live` checks over the public RPC, read-only, that the registries are deployed and wired together.
+agent-trust-kit's `make test-live` checks over the public RPC, read-only, that the registries are deployed and wired together.
 
 ## Web interface
 
@@ -196,23 +198,17 @@ It also keeps the fields the contract only emits (endpoint, URI, hash), as an in
 
 ```
 src/agenteconomy/
-  chain.py        Base Sepolia addresses, official ABIs (abis/)
-  registry.py     MemoryRegistry and ChainRegistry (ERC-8004 identity + reputation)
-  feedback.py     feedback and registration files as data: URIs, keccak hashes
-  receipts.py     proof-of-payment checks: Ledger (offline), ChainLookup (USDC Transfer logs)
-  validation.py   MemoryValidation and ChainValidation (ERC-8004 validation), request/response files
+  __init__.py     the live agent id and where its index starts
   validator.py    re-checks a sold World Bank answer against api.worldbank.org
-  trust.py        naive / receipts / reviewers / personal / validated scoring
-  indexer.py      SQLite index of feedback and validation events
   export.py       JSON snapshot for the web interface
   simulation.py   the market and the attacks
   demo.py         offline and live end-to-end flows over real x402
   cli.py          agent-economy simulate | demo | index | score | export-web | balances
-contracts/        official ValidationRegistry source, bootstrap proxy, compiled build
-scripts/          deploy_validation.py
-tests/            offline tests; test_live.py reads Base Sepolia (-m live)
+tests/            offline tests of the simulation, validator, demos, CLI and export
 docs/             architecture notes
 ```
+
+The registries, feedback files, receipt checks, scoring, validation clients and indexer come from [agent-trust-kit](https://github.com/MAJIIDMN/agent-trust-kit) (`agenttrust`), pinned to a tag in `pyproject.toml`.
 
 ## Security
 
@@ -224,7 +220,7 @@ Everything on chain is written by strangers, so it is treated as hostile input:
 - The web page never parses chain text as HTML, builds links only from validated hashes and addresses, caps scans, and is served with a strict Content-Security-Policy.
 - Keys live only in a gitignored `.env`; the CLI prints addresses, never keys. GitHub secret scanning with push protection is on.
 
-An adversarial review (2026-12-08) added 167 Python and 38 web tests, and fixed what they found:
+An adversarial review (2026-12-08) added 167 Python and 38 web tests, and fixed what they found. The tests now live with the code they cover, in agent-trust-kit, this repo and web3-web-agent:
 
 | Finding | Severity | Fix |
 |---|---|---|
@@ -248,4 +244,4 @@ An adversarial review (2026-12-08) added 167 Python and 38 web tests, and fixed 
 
 ## License
 
-[MIT](LICENSE). The ERC-8004 ABIs in `src/agenteconomy/abis/` and `contracts/ValidationRegistryUpgradeable.sol` come from [erc-8004/erc-8004-contracts](https://github.com/erc-8004/erc-8004-contracts) (MIT).
+[MIT](LICENSE).
