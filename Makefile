@@ -3,7 +3,7 @@ RUN = uv run --no-sync
 .PHONY: help setup lint test simulate demo demo-live balances index web-data
 
 # Checkout of github.com/MAJIIDMN/web3-web-agent, the web interface.
-WEB_DIR ?= ../../../web3-web-agent
+WEB_DIR ?= ../web3-web-agent
 
 help:             ## list targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed 's/:.*## /\t/'
@@ -16,7 +16,7 @@ lint:             ## ruff check and format check
 	$(RUN) ruff check .
 	$(RUN) ruff format --check .
 
-test:             ## offline tests (live ones: uv run pytest -m live)
+test:             ## offline tests
 	$(RUN) pytest
 
 simulate:         ## market simulation, writes runs/simulation.md
